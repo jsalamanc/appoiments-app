@@ -11,6 +11,7 @@ import type {
   SaleWithDetails,
 } from "@/types/database";
 import { DetailPageSkeleton } from "@/components/admin/skeletons";
+import { listCustomerBudgets, type BudgetWithItems } from "@/lib/budgets";
 import { useMinLoadingElapsed } from "@/lib/use-min-loading";
 
 type Detail = {
@@ -25,6 +26,7 @@ export default function CustomerDetailPage() {
   const router = useRouter();
   const id = useSearchParams().get("id");
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [budgets, setBudgets] = useState<BudgetWithItems[]>([]);
   const [appointmentsEnabled, setAppointmentsEnabled] = useState(false);
   const [notFound, setNotFound] = useState(false);
 
@@ -37,8 +39,9 @@ export default function CustomerDetailPage() {
     Promise.all([
       invoke<Detail | null>("get_customer_detail", { id }),
       invoke<ModulesFlags>("get_enabled_modules"),
+      listCustomerBudgets(id),
     ])
-      .then(([d, modules]) => {
+      .then(([d, modules, customerBudgets]) => {
         if (cancelled) return;
         if (!d) {
           setNotFound(true);
@@ -46,6 +49,7 @@ export default function CustomerDetailPage() {
         }
         setDetail(d);
         setAppointmentsEnabled(modules.appointments);
+        setBudgets(customerBudgets);
       })
       .catch(() => {
         if (!cancelled) setNotFound(true);
@@ -69,6 +73,7 @@ export default function CustomerDetailPage() {
       sales={detail.sales}
       appointments={detail.appointments}
       appointmentsEnabled={appointmentsEnabled}
+      budgets={budgets}
     />
   );
 }

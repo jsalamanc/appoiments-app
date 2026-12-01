@@ -14,15 +14,21 @@ import { cognitoLoginSchema, type CognitoLoginValues } from "@/lib/validations";
 const DEFAULT_SUBTITLE =
   "Es la primera vez que abres Aura Studio en este equipo. Inicia sesión con la cuenta que administra tu negocio.";
 
+type CognitoLoginResult =
+  | { status: "Success" }
+  | { status: "MfaRequired"; mfaSession: string; username: string };
+
 export function CognitoLoginForm({
   prefillEmail,
   onLoggedIn,
+  onMfaRequired,
   onSwitchToSignup,
   onForgotPassword,
   subtitle,
 }: {
   prefillEmail: string;
   onLoggedIn: () => void;
+  onMfaRequired: (username: string, mfaSession: string) => void;
   onSwitchToSignup: () => void;
   onForgotPassword: () => void;
   subtitle?: string;
@@ -43,10 +49,14 @@ export function CognitoLoginForm({
       // Cognito usa el correo como usuario en este User Pool — se manda en
       // el campo `username` del comando porque así se llama el parámetro
       // de la API de Cognito, no porque sea distinto del correo.
-      await invoke("cognito_login", {
+      const result = await invoke<CognitoLoginResult>("cognito_login", {
         input: { username: values.email, password: values.password },
       });
-      onLoggedIn();
+      if (result.status === "MfaRequired") {
+        onMfaRequired(result.username, result.mfaSession);
+      } else {
+        onLoggedIn();
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {

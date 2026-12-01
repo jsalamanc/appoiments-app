@@ -1,6 +1,12 @@
 "use client";
 
-import { ArrowLeft, CalendarDays, Pencil, Receipt } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  ClipboardList,
+  Pencil,
+  Receipt,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -12,6 +18,7 @@ import {
   formatAppointmentStatus,
   getAppointmentServiceName,
 } from "@/lib/appointments";
+import { formatBudgetStatus, type BudgetWithItems } from "@/lib/budgets";
 import {
   formatCurrency,
   formatDateTime,
@@ -28,6 +35,13 @@ type CustomerDetailProps = {
   sales: SaleWithDetails[];
   appointments: AppointmentWithDetails[];
   appointmentsEnabled: boolean;
+  budgets: BudgetWithItems[];
+};
+
+const SEX_LABELS: Record<string, string> = {
+  F: "Femenino",
+  M: "Masculino",
+  O: "Otro",
 };
 
 export function CustomerDetail({
@@ -35,6 +49,7 @@ export function CustomerDetail({
   sales,
   appointments,
   appointmentsEnabled,
+  budgets,
 }: CustomerDetailProps) {
   const [customer, setCustomer] = useState(initialCustomer);
   const [editOpen, setEditOpen] = useState(false);
@@ -64,6 +79,13 @@ export function CustomerDetail({
               <p>{customer.email}</p>
               <p>{customer.phone}</p>
               <p>Documento: {customer.document}</p>
+              {customer.birth_date && (
+                <p>Fecha de nacimiento: {customer.birth_date}</p>
+              )}
+              {customer.sex && (
+                <p>Sexo: {SEX_LABELS[customer.sex] ?? customer.sex}</p>
+              )}
+              {customer.address && <p>Dirección: {customer.address}</p>}
             </div>
           </div>
           <Button variant="outline" onClick={() => setEditOpen(true)}>
@@ -116,6 +138,69 @@ export function CustomerDetail({
                   {formatCurrency(Number(sale.total))}
                 </p>
               </Link>
+            ))}
+          </div>
+        )}
+      </FadeIn>
+
+      <FadeIn
+        delay={0.065}
+        className="rounded-3xl border border-border/70 bg-card shadow-sm p-5"
+      >
+        <div className="mb-4 flex items-center gap-2">
+          <ClipboardList className="size-4 text-muted-foreground" />
+          <h2 className="font-heading text-2xl font-semibold">
+            Presupuestos
+          </h2>
+        </div>
+        {budgets.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Este cliente aún no tiene presupuestos asociados.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {budgets.map((budget) => (
+              <div
+                key={budget.id}
+                className="rounded-2xl border border-border/60 bg-background/50 px-4 py-3"
+              >
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-medium">{budget.title}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {formatDateTime(budget.created_at)} · {budget.items.length}{" "}
+                      ítem
+                      {budget.items.length === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-1">
+                    <Badge variant="secondary">
+                      {formatBudgetStatus(budget.status)}
+                    </Badge>
+                    <p className="font-semibold">
+                      {formatCurrency(Number(budget.total))}
+                    </p>
+                  </div>
+                </div>
+                {budget.items.length > 0 && (
+                  <ul className="mt-3 space-y-1 border-t border-border/60 pt-3 text-sm text-muted-foreground">
+                    {budget.items.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span>
+                          {item.name}{" "}
+                          {item.quantity > 1 && `x${item.quantity}`}
+                        </span>
+                        <span>
+                          {item.consumed_quantity}/{item.quantity} consumidos
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             ))}
           </div>
         )}

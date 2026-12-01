@@ -120,6 +120,9 @@ function AppointmentFormFields({
         email: appointment.customers.email,
         phone: appointment.customers.phone,
         document: appointment.customers.document,
+        birth_date: null,
+        sex: null,
+        address: null,
         created_at: "",
         updated_at: "",
       });

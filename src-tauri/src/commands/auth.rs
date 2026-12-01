@@ -327,9 +327,21 @@ pub async fn auth_recover_owner_password(
     })?;
 
     let client = CognitoClient::new();
-    let tokens = client
+    let outcome = client
         .initiate_auth_user_password(&input.cognito_email, &input.cognito_password)
         .await?;
+    let tokens = match outcome {
+        cognito::AuthOutcome::Tokens(tokens) => tokens,
+        // Este formulario de recuperación no tiene (todavía) un paso para
+        // pedir el código TOTP — a diferencia del login normal
+        // (`commands::cognito::cognito_login` / `cognito_confirm_mfa`), que
+        // sí lo soporta.
+        cognito::AuthOutcome::MfaRequired { .. } => {
+            return Err(AppError::validation(
+                "Tu cuenta de Cognito tiene verificación en dos pasos activada: inicia sesión normalmente desde la pantalla de cuenta en la nube en vez de este formulario de recuperación",
+            ));
+        }
+    };
     let session = CognitoSessionInfo::from_tokens(&tokens)?;
 
     if session.sub != marker.sub {

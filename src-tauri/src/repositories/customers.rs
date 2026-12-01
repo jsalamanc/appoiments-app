@@ -206,6 +206,13 @@ fn normalize_optional_email(value: &Option<String>) -> Option<String> {
     normalize_optional(value).map(|e| e.to_lowercase())
 }
 
+/// Mayúscula para que un valor como `"m"` escrito a mano (o enviado por un
+/// cliente MCP/API) siga cumpliendo el `CHECK (sex IN ('M','F','O'))` sin
+/// depender de que el formulario ya lo mande normalizado.
+fn normalize_optional_sex(value: &Option<String>) -> Option<String> {
+    normalize_optional(value).map(|s| s.to_uppercase())
+}
+
 /// Vista mínima de `customer` para embeber en otros DTOs — `CustomerRef`
 /// sigue exigiendo `String` (no `Option<String>`) porque cambiar eso se
 /// propagaría a cada `join` que embebe datos de cliente (citas, ventas,
@@ -231,11 +238,24 @@ pub fn create(conn: &mut Connection, input: CustomerInput) -> AppResult<Customer
     let now = now_iso();
     let email = normalize_optional_email(&input.email);
     let document = normalize_optional(&input.document);
+    let birth_date = normalize_optional(&input.birth_date);
+    let sex = normalize_optional_sex(&input.sex);
+    let address = normalize_optional(&input.address);
 
     conn.execute(
-        "INSERT INTO customers (id, name, phone, email, document, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-        params![id, input.name.trim(), input.phone.trim(), email, document, now],
+        "INSERT INTO customers (id, name, phone, email, document, birth_date, sex, address, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+        params![
+            id,
+            input.name.trim(),
+            input.phone.trim(),
+            email,
+            document,
+            birth_date,
+            sex,
+            address,
+            now
+        ],
     )?;
 
     let customer = conn.query_row(
@@ -249,11 +269,25 @@ pub fn create(conn: &mut Connection, input: CustomerInput) -> AppResult<Customer
 pub fn update(conn: &mut Connection, id: String, input: CustomerInput) -> AppResult<Customer> {
     let email = normalize_optional_email(&input.email);
     let document = normalize_optional(&input.document);
+    let birth_date = normalize_optional(&input.birth_date);
+    let sex = normalize_optional_sex(&input.sex);
+    let address = normalize_optional(&input.address);
 
     conn.execute(
-        "UPDATE customers SET name = ?1, phone = ?2, email = ?3, document = ?4, updated_at = ?5
-         WHERE id = ?6",
-        params![input.name.trim(), input.phone.trim(), email, document, now_iso(), id],
+        "UPDATE customers SET name = ?1, phone = ?2, email = ?3, document = ?4,
+                birth_date = ?5, sex = ?6, address = ?7, updated_at = ?8
+         WHERE id = ?9",
+        params![
+            input.name.trim(),
+            input.phone.trim(),
+            email,
+            document,
+            birth_date,
+            sex,
+            address,
+            now_iso(),
+            id
+        ],
     )?;
 
     let customer = conn.query_row(
@@ -343,18 +377,22 @@ pub mod postgres {
             phone: row.try_get("phone")?,
             email: row.try_get("email")?,
             document: row.try_get("document")?,
+            birth_date: row.try_get("birth_date")?,
+            sex: row.try_get("sex")?,
+            address: row.try_get("address")?,
             created_at: ts(row, "created_at")?,
             updated_at: ts(row, "updated_at")?,
         })
     }
 
-    use super::{normalize_optional, normalize_optional_email};
+    use super::{normalize_optional, normalize_optional_email, normalize_optional_sex};
 
     fn normalize_email(email: &str) -> String {
         email.trim().to_lowercase()
     }
 
-    const CUSTOMER_COLUMNS: &str = "id, name, phone, email, document, created_at, updated_at";
+    const CUSTOMER_COLUMNS: &str =
+        "id, name, phone, email, document, birth_date, sex, address, created_at, updated_at";
 
     pub async fn list(
         pool: &PgPool,
@@ -560,10 +598,13 @@ pub mod postgres {
     pub async fn create(pool: &PgPool, input: CustomerInput) -> AppResult<Customer> {
         let email = normalize_optional_email(&input.email);
         let document = normalize_optional(&input.document);
+        let birth_date = normalize_optional(&input.birth_date);
+        let sex = normalize_optional_sex(&input.sex);
+        let address = normalize_optional(&input.address);
 
         let row = sqlx::query(&format!(
-            "INSERT INTO customers (id, name, phone, email, document)
-             VALUES ($1, $2, $3, $4, $5)
+            "INSERT INTO customers (id, name, phone, email, document, birth_date, sex, address)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
              RETURNING {CUSTOMER_COLUMNS}"
         ))
         .bind(new_id())
@@ -571,6 +612,9 @@ pub mod postgres {
         .bind(input.phone.trim())
         .bind(&email)
         .bind(&document)
+        .bind(&birth_date)
+        .bind(&sex)
+        .bind(&address)
         .fetch_one(pool)
         .await?;
 
@@ -580,16 +624,23 @@ pub mod postgres {
     pub async fn update(pool: &PgPool, id: String, input: CustomerInput) -> AppResult<Customer> {
         let email = normalize_optional_email(&input.email);
         let document = normalize_optional(&input.document);
+        let birth_date = normalize_optional(&input.birth_date);
+        let sex = normalize_optional_sex(&input.sex);
+        let address = normalize_optional(&input.address);
 
         let row = sqlx::query(&format!(
-            "UPDATE customers SET name = $1, phone = $2, email = $3, document = $4, updated_at = now()
-             WHERE id = $5
+            "UPDATE customers SET name = $1, phone = $2, email = $3, document = $4,
+                    birth_date = $5, sex = $6, address = $7, updated_at = now()
+             WHERE id = $8
              RETURNING {CUSTOMER_COLUMNS}"
         ))
         .bind(input.name.trim())
         .bind(input.phone.trim())
         .bind(&email)
         .bind(&document)
+        .bind(&birth_date)
+        .bind(&sex)
+        .bind(&address)
         .bind(&id)
         .fetch_optional(pool)
         .await?
@@ -657,6 +708,9 @@ mod tests {
             phone: "3000000000".to_string(),
             email: email.map(str::to_string),
             document: document.map(str::to_string),
+            birth_date: None,
+            sex: None,
+            address: None,
         }
     }
 
@@ -716,6 +770,37 @@ mod tests {
         let result = create(&mut conn, input("Cliente", Some("no-es-un-email"), None));
 
         assert!(result.is_err(), "un email presente sigue debiendo tener formato válido");
+    }
+
+    #[test]
+    fn create_and_update_round_trip_demographics() {
+        let mut conn = open_test_db();
+        let mut data = input("Cliente", None, None);
+        data.birth_date = Some("1990-05-20".to_string());
+        data.sex = Some("f".to_string());
+        data.address = Some("Calle 1 # 2-3".to_string());
+
+        let customer = create(&mut conn, data).unwrap();
+        assert_eq!(customer.birth_date.as_deref(), Some("1990-05-20"));
+        assert_eq!(customer.sex.as_deref(), Some("F"), "el sexo se normaliza a mayúscula");
+        assert_eq!(customer.address.as_deref(), Some("Calle 1 # 2-3"));
+
+        let mut update_data = input("Cliente", None, None);
+        update_data.sex = Some("O".to_string());
+        let updated = update(&mut conn, customer.id, update_data).unwrap();
+        assert_eq!(updated.sex.as_deref(), Some("O"));
+        assert_eq!(updated.birth_date, None, "update sin fecha la deja en NULL");
+    }
+
+    #[test]
+    fn create_rejects_invalid_sex() {
+        let mut conn = open_test_db();
+        let mut data = input("Cliente", None, None);
+        data.sex = Some("X".to_string());
+
+        let result = create(&mut conn, data);
+
+        assert!(result.is_err(), "sex solo admite M, F u O");
     }
 
     #[test]

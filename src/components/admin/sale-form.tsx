@@ -11,7 +11,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { completeAppointmentWithSale } from "@/lib/appointments";
+import { listCustomerActiveBudgetItems, type BudgetItemOption } from "@/lib/budgets";
 import {
   fetchPublishedCatalogItems,
   fetchSellableCatalog,
@@ -118,6 +126,10 @@ export function SaleForm({ prefill }: { prefill?: SaleFormPrefill }) {
     prefill?.appointmentId ?? null
   );
   const [prefillDone, setPrefillDone] = useState(false);
+  const [budgetItems, setBudgetItems] = useState<BudgetItemOption[]>([]);
+  const [selectedBudgetItemId, setSelectedBudgetItemId] = useState<
+    string | null
+  >(null);
   const [modulesEnabled, setModulesEnabled] = useState({
     services: true,
     packages: true,
@@ -256,6 +268,29 @@ export function SaleForm({ prefill }: { prefill?: SaleFormPrefill }) {
       active = false;
     };
   }, [catalogLoading, prefill, prefillDone, services]);
+
+  // Solo tiene sentido ofrecer el selector de presupuesto cuando esta venta
+  // va a completar una cita (`appointmentId`): es el único caso en que el
+  // backend sabe descontar el saldo (ver `complete_appointment_with_sale`).
+  // Crear/editar presupuestos no es cosa del escritorio -- esto solo lee.
+  useEffect(() => {
+    if (!appointmentId || !customer) {
+      setBudgetItems([]);
+      setSelectedBudgetItemId(null);
+      return;
+    }
+    let active = true;
+    listCustomerActiveBudgetItems(customer.id)
+      .then((items) => {
+        if (active) setBudgetItems(items);
+      })
+      .catch(() => {
+        if (active) setBudgetItems([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [appointmentId, customer]);
 
   const typeFilters = useMemo(
     () =>
@@ -481,7 +516,11 @@ export function SaleForm({ prefill }: { prefill?: SaleFormPrefill }) {
 
       if (appointmentId) {
         try {
-          await completeAppointmentWithSale(appointmentId, saleId);
+          await completeAppointmentWithSale(
+            appointmentId,
+            saleId,
+            selectedBudgetItemId
+          );
         } catch (linkErr) {
           toast.error(
             linkErr instanceof Error
@@ -1017,6 +1056,37 @@ export function SaleForm({ prefill }: { prefill?: SaleFormPrefill }) {
             >
               {formatCurrency(paymentLinesTotal)} de {formatCurrency(total)}
               {!paymentsReady && " — la suma debe coincidir con el total"}
+            </p>
+          </div>
+        )}
+
+        {appointmentId && budgetItems.length > 0 && (
+          <div className="space-y-2">
+            <Label htmlFor="budget-item">
+              ¿Esta cita corresponde a un presupuesto? (opcional)
+            </Label>
+            <Select
+              value={selectedBudgetItemId ?? "none"}
+              onValueChange={(value: string | null) =>
+                setSelectedBudgetItemId(!value || value === "none" ? null : value)
+              }
+            >
+              <SelectTrigger id="budget-item">
+                <SelectValue placeholder="No, es independiente" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No, es independiente</SelectItem>
+                {budgetItems.map((item) => (
+                  <SelectItem key={item.item_id} value={item.item_id}>
+                    {item.budget_title} — {item.item_name} (
+                    {item.remaining_quantity} restantes)
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Al registrar la venta se descuenta 1 sesión del saldo pendiente
+              de ese presupuesto.
             </p>
           </div>
         )}

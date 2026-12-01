@@ -53,6 +53,14 @@ export const cognitoLoginSchema = z.object({
   password: z.string().min(1, "Ingresa tu contraseña"),
 });
 
+export const cognitoMfaSchema = z.object({
+  code: z
+    .string()
+    .min(6, "Ingresa el código de 6 dígitos de tu app Authenticator")
+    .max(6, "El código tiene 6 dígitos")
+    .regex(/^\d{6}$/, "El código solo tiene números"),
+});
+
 export const cognitoForgotPasswordSchema = z.object({
   email: z.email("Ingresa un correo válido"),
 });
@@ -155,6 +163,11 @@ export const customerSchema = z.object({
   name: z.string().min(2, "Nombre requerido"),
   phone: z.string().min(7, "Teléfono requerido"),
   document: z.string().optional(),
+  // Datos demográficos opcionales (migración 0011) — igual que email/document,
+  // un campo vacío en el formulario no debe fallar la validación.
+  birth_date: z.string().optional(),
+  sex: z.enum(["M", "F", "O"]).or(z.literal("")).optional(),
+  address: z.string().optional(),
 });
 
 export const saleCartItemSchema = z.object({
@@ -191,6 +204,7 @@ export type OnboardingValues = z.infer<typeof onboardingSchema>;
 export type CognitoSignupValues = z.infer<typeof cognitoSignupSchema>;
 export type CognitoConfirmValues = z.infer<typeof cognitoConfirmSchema>;
 export type CognitoLoginValues = z.infer<typeof cognitoLoginSchema>;
+export type CognitoMfaValues = z.infer<typeof cognitoMfaSchema>;
 export type CognitoForgotPasswordValues = z.infer<typeof cognitoForgotPasswordSchema>;
 export type CognitoResetPasswordValues = z.infer<typeof cognitoResetPasswordSchema>;
 export type RecoverOwnerPasswordValues = z.infer<typeof recoverOwnerPasswordSchema>;

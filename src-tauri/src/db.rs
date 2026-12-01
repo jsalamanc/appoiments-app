@@ -14,6 +14,16 @@ const MIGRATION_0007: &str = include_str!("../migrations/0007_money_as_integers.
 const MIGRATION_0008: &str = include_str!("../migrations/0008_customers_search.sql");
 const MIGRATION_0009: &str = include_str!("../migrations/0009_audit_log.sql");
 const MIGRATION_0010: &str = include_str!("../migrations/0010_soft_delete_catalog.sql");
+const MIGRATION_0011: &str = include_str!("../migrations/0011_customer_demographics.sql");
+// MIGRATION_0012 (0012_customer_last_name.sql) está en el repo pero todavía
+// no registrada acá (trabajo en curso aparte -- ver scripts/import_personas.py).
+// Cuando se registre, debe AGREGARSE AL FINAL del vec de abajo, no insertarse
+// entre 0011 y 0013 por número de archivo: `Migrations` aplica por posición
+// en el vec, no por nombre de archivo, así que reordenar invalidaría el
+// conteo de migraciones ya aplicadas en bases de datos que ya corrieron 0013/0014.
+const MIGRATION_0013: &str = include_str!("../migrations/0013_user_can_access_budgets.sql");
+const MIGRATION_0014: &str = include_str!("../migrations/0014_budgets.sql");
+const MIGRATION_0015: &str = include_str!("../migrations/0015_budget_discounts.sql");
 
 pub fn migrations() -> Migrations<'static> {
     Migrations::new(vec![
@@ -27,6 +37,10 @@ pub fn migrations() -> Migrations<'static> {
         M::up(MIGRATION_0008),
         M::up(MIGRATION_0009),
         M::up(MIGRATION_0010),
+        M::up(MIGRATION_0011),
+        M::up(MIGRATION_0013),
+        M::up(MIGRATION_0014),
+        M::up(MIGRATION_0015),
     ])
 }
 

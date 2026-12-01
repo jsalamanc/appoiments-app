@@ -1,10 +1,11 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Search, UserRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { CustomerFormDialog } from "@/components/admin/customer-form-dialog";
 import { EmptyState } from "@/components/admin/empty-state";
 import { FadeIn, StaggerChildren, StaggerItem } from "@/components/motion/fade-in";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ export function CustomersManager({
 }: CustomersManagerProps) {
   const router = useRouter();
   const [search, setSearch] = useState(q);
+  const [createOpen, setCreateOpen] = useState(false);
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
 
@@ -50,13 +52,27 @@ export function CustomersManager({
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
-      <FadeIn>
-        <p className="text-sm text-muted-foreground">Relación</p>
-        <h1 className="font-heading text-4xl font-semibold">Clientes</h1>
-        <p className="mt-1 text-muted-foreground">
-          Consulta fichas, ventas y citas de tus clientes.
-        </p>
+      <FadeIn className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="text-sm text-muted-foreground">Relación</p>
+          <h1 className="font-heading text-4xl font-semibold">Clientes</h1>
+          <p className="mt-1 text-muted-foreground">
+            Consulta fichas, ventas y citas de tus clientes.
+          </p>
+        </div>
+        <Button onClick={() => setCreateOpen(true)}>
+          <Plus data-icon="inline-start" />
+          Nuevo cliente
+        </Button>
       </FadeIn>
+
+      <CustomerFormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onSuccess={(created) => {
+          router.push(`/admin/customers/view?id=${created.id}`);
+        }}
+      />
 
       <FadeIn delay={0.05}>
         <form
@@ -82,7 +98,7 @@ export function CustomersManager({
           description={
             q
               ? "Prueba con otro término de búsqueda."
-              : "Los clientes se crean al registrar una venta o una cita."
+              : "Crea tu primer cliente con el botón \"Nuevo cliente\"."
           }
         />
       ) : (

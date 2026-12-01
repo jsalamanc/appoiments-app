@@ -12,6 +12,12 @@ pub struct Customer {
     pub phone: String,
     pub email: Option<String>,
     pub document: Option<String>,
+    /// Issue: datos demográficos opcionales (migración 0011) — fecha de
+    /// nacimiento en formato ISO (`YYYY-MM-DD`), sexo (`M`/`F`/`O`) y
+    /// dirección física.
+    pub birth_date: Option<String>,
+    pub sex: Option<String>,
+    pub address: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -24,6 +30,9 @@ impl Customer {
             phone: row.get("phone")?,
             email: row.get("email")?,
             document: row.get("document")?,
+            birth_date: row.get("birth_date")?,
+            sex: row.get("sex")?,
+            address: row.get("address")?,
             created_at: row.get("created_at")?,
             updated_at: row.get("updated_at")?,
         })

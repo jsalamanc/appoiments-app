@@ -120,23 +120,22 @@ pub struct CognitoLoginInput {
     pub password: String,
 }
 
-#[tauri::command]
-pub async fn cognito_login(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    input: CognitoLoginInput,
+/// Persiste tokens + marker + estado en memoria una vez que Cognito ya dio
+/// tokens definitivos, vengan de `cognito_login` directo (sin MFA) o de
+/// `cognito_confirm_mfa` (después de validar el código TOTP) — misma lógica,
+/// un solo lugar.
+fn finish_login(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    tokens: cognito::AuthTokens,
 ) -> AppResult<CognitoSession> {
-    let client = CognitoClient::new();
-    let tokens = client
-        .initiate_auth_user_password(&input.username, &input.password)
-        .await?;
     let session_info = CognitoSessionInfo::from_tokens(&tokens)?;
 
     cognito::set_tokens(&tokens)
         .map_err(|e| AppError::Internal(format!("No se pudo guardar la sesión: {e}")))?;
     *state.cognito_id_token.lock().unwrap() = Some(tokens.id_token.clone());
 
-    let dir = config_dir(&app)?;
+    let dir = config_dir(app)?;
     let marker = cognito::CognitoInstallationMarker {
         established: true,
         username: session_info.username.clone(),
@@ -149,6 +148,56 @@ pub async fn cognito_login(
     *state.cognito_session.lock().unwrap() = Some(session_info.clone());
 
     Ok(session_info.into())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase", tag = "status")]
+pub enum CognitoLoginResult {
+    Success { session: CognitoSession },
+    MfaRequired { mfa_session: String, username: String },
+}
+
+#[tauri::command]
+pub async fn cognito_login(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: CognitoLoginInput,
+) -> AppResult<CognitoLoginResult> {
+    let client = CognitoClient::new();
+    let outcome = client
+        .initiate_auth_user_password(&input.username, &input.password)
+        .await?;
+    match outcome {
+        cognito::AuthOutcome::Tokens(tokens) => {
+            let session = finish_login(&app, &state, tokens)?;
+            Ok(CognitoLoginResult::Success { session })
+        }
+        cognito::AuthOutcome::MfaRequired { session } => Ok(CognitoLoginResult::MfaRequired {
+            mfa_session: session,
+            username: input.username,
+        }),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmMfaInput {
+    pub username: String,
+    pub mfa_session: String,
+    pub code: String,
+}
+
+#[tauri::command]
+pub async fn cognito_confirm_mfa(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: ConfirmMfaInput,
+) -> AppResult<CognitoSession> {
+    let client = CognitoClient::new();
+    let tokens = client
+        .respond_to_software_token_mfa(&input.username, &input.mfa_session, &input.code)
+        .await?;
+    finish_login(&app, &state, tokens)
 }
 
 #[tauri::command]

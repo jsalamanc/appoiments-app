@@ -5,10 +5,11 @@ import { useState } from "react";
 import { CognitoConfirmForm } from "./confirm-form";
 import { CognitoForgotPasswordForm } from "./forgot-password-form";
 import { CognitoLoginForm } from "./login-form";
+import { CognitoMfaForm } from "./mfa-form";
 import { CognitoResetPasswordForm } from "./reset-password-form";
 import { CognitoSignupForm } from "./signup-form";
 
-type FlowStage = "signup" | "confirm" | "login" | "forgot" | "reset";
+type FlowStage = "signup" | "confirm" | "login" | "mfa" | "forgot" | "reset";
 
 export type CognitoAuthFlowCopy = {
   loginSubtitle?: string;
@@ -38,6 +39,7 @@ export function CognitoAuthFlow({
 }: CognitoAuthFlowProps) {
   const [stage, setStage] = useState<FlowStage>(initialStage);
   const [pendingEmail, setPendingEmail] = useState("");
+  const [mfaSession, setMfaSession] = useState("");
 
   if (stage === "signup") {
     return (
@@ -68,6 +70,17 @@ export function CognitoAuthFlow({
     );
   }
 
+  if (stage === "mfa") {
+    return (
+      <CognitoMfaForm
+        username={pendingEmail}
+        mfaSession={mfaSession}
+        onVerified={onAuthenticated}
+        onBackToLogin={() => setStage("login")}
+      />
+    );
+  }
+
   if (stage === "forgot") {
     return (
       <CognitoForgotPasswordForm
@@ -94,6 +107,11 @@ export function CognitoAuthFlow({
     <CognitoLoginForm
       prefillEmail={pendingEmail}
       onLoggedIn={onAuthenticated}
+      onMfaRequired={(username, session) => {
+        setPendingEmail(username);
+        setMfaSession(session);
+        setStage("mfa");
+      }}
       onSwitchToSignup={() => setStage("signup")}
       onForgotPassword={() => setStage("forgot")}
       subtitle={copy?.loginSubtitle}

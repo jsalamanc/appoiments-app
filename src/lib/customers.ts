@@ -46,6 +46,9 @@ type CustomerInput = {
   phone: string;
   email?: string | null;
   document?: string | null;
+  birth_date?: string | null;
+  sex?: string | null;
+  address?: string | null;
 };
 
 export async function createCustomer(input: CustomerInput): Promise<Customer> {
@@ -55,6 +58,9 @@ export async function createCustomer(input: CustomerInput): Promise<Customer> {
       phone: input.phone,
       email: toOptional(input.email),
       document: toOptional(input.document),
+      birth_date: toOptional(input.birth_date),
+      sex: toOptional(input.sex),
+      address: toOptional(input.address),
     },
   });
 }
@@ -79,6 +85,9 @@ export async function updateCustomer(
       phone: input.phone,
       email: toOptional(input.email),
       document: toOptional(input.document),
+      birth_date: toOptional(input.birth_date),
+      sex: toOptional(input.sex),
+      address: toOptional(input.address),
     },
   });
 }

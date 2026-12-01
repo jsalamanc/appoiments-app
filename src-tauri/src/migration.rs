@@ -324,14 +324,18 @@ pub async fn write_snapshot_to_postgres(
 
     for c in &snapshot.customers {
         sqlx::query(
-            "INSERT INTO customers (id, name, phone, email, document, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO customers
+                (id, name, phone, email, document, birth_date, sex, address, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(&c.id)
         .bind(&c.name)
         .bind(&c.phone)
         .bind(&c.email)
         .bind(&c.document)
+        .bind(&c.birth_date)
+        .bind(&c.sex)
+        .bind(&c.address)
         .bind(parse_ts(&c.created_at)?)
         .bind(parse_ts(&c.updated_at)?)
         .execute(&mut *tx)
@@ -642,6 +646,9 @@ fn map_customer_pg(row: &sqlx::postgres::PgRow) -> AppResult<Customer> {
         phone: row.try_get("phone")?,
         email: row.try_get("email")?,
         document: row.try_get("document")?,
+        birth_date: row.try_get("birth_date")?,
+        sex: row.try_get("sex")?,
+        address: row.try_get("address")?,
         created_at: crate::db::format_pg_timestamp(created_at),
         updated_at: crate::db::format_pg_timestamp(updated_at),
     })
@@ -899,9 +906,21 @@ fn write_snapshot_to_local(
 
     for c in &snapshot.customers {
         tx.execute(
-            "INSERT INTO customers (id, name, phone, email, document, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            rusqlite::params![c.id, c.name, c.phone, c.email, c.document, c.created_at, c.updated_at],
+            "INSERT INTO customers
+                (id, name, phone, email, document, birth_date, sex, address, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            rusqlite::params![
+                c.id,
+                c.name,
+                c.phone,
+                c.email,
+                c.document,
+                c.birth_date,
+                c.sex,
+                c.address,
+                c.created_at,
+                c.updated_at
+            ],
         )?;
         tick(&mut done);
     }

@@ -123,10 +123,14 @@ pub async fn get_customer_detail(
     id: String,
 ) -> AppResult<Option<CustomerDetail>> {
     state.require_user()?;
-    match &state.db {
+    let result = match &state.db {
         AppDb::Sqlite(_) => state.db.with_sqlite(move |conn| repo::get_detail(conn, id)).await,
         AppDb::Postgres(pool) => repo::postgres::get_detail(pool, id).await,
+    };
+    if let Err(e) = &result {
+        eprintln!("[DEBUG get_customer_detail] {e:?}");
     }
+    result
 }
 
 #[derive(Debug, Deserialize)]
@@ -135,6 +139,9 @@ pub struct CustomerInput {
     pub phone: String,
     pub email: Option<String>,
     pub document: Option<String>,
+    pub birth_date: Option<String>,
+    pub sex: Option<String>,
+    pub address: Option<String>,
 }
 
 #[tauri::command]

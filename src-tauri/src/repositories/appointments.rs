@@ -345,10 +345,15 @@ pub fn set_status(
 /// dominio `appointments` (no `sales`) porque es la cita la que se marca
 /// como completada; el wrapper en `src/lib/appointments.ts` es llamado por
 /// `src/components/admin/sale-form.tsx` (dominio de ventas, sin tocar).
+/// `budget_item_id`: si el staff indicó que esta cita corresponde a un
+/// ítem de presupuesto con saldo pendiente (ver `commands::budgets`), se
+/// descuenta dentro de la MISMA transacción que completa la cita -- o se
+/// completa la cita y se descuenta el presupuesto, o ninguna de las dos.
 pub fn complete_with_sale(
     conn: &mut Connection,
     appointment_id: String,
     sale_id: String,
+    budget_item_id: Option<String>,
 ) -> AppResult<()> {
     let tx = conn.transaction()?;
     let now = now_iso();
@@ -367,6 +372,10 @@ pub fn complete_with_sale(
     )?;
     if updated_sale == 0 {
         return Err(AppError::NotFound);
+    }
+
+    if let Some(item_id) = budget_item_id {
+        crate::repositories::budgets::consume_item(&tx, &item_id, 1)?;
     }
 
     tx.commit()?;
@@ -776,6 +785,7 @@ pub mod postgres {
         pool: &PgPool,
         appointment_id: String,
         sale_id: String,
+        budget_item_id: Option<String>,
     ) -> AppResult<()> {
         let mut tx = pool.begin().await?;
 
@@ -799,6 +809,10 @@ pub mod postgres {
             .rows_affected();
         if updated_sale == 0 {
             return Err(AppError::NotFound);
+        }
+
+        if let Some(item_id) = budget_item_id {
+            crate::repositories::budgets::postgres::consume_item(&mut tx, &item_id, 1).await?;
         }
 
         tx.commit().await?;

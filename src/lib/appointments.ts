@@ -134,11 +134,13 @@ export async function setAppointmentStatus(
 
 export async function completeAppointmentWithSale(
   appointmentId: string,
-  saleId: string
+  saleId: string,
+  budgetItemId?: string | null
 ) {
   await invoke("complete_appointment_with_sale", {
     appointmentId,
     saleId,
+    budgetItemId: budgetItemId ?? null,
   });
 }
 

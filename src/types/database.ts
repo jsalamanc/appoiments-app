@@ -92,6 +92,10 @@ export type Database = {
           // inventar correo/documento.
           email: string | null;
           document: string | null;
+          // Datos demográficos opcionales (migración 0011).
+          birth_date: string | null;
+          sex: "M" | "F" | "O" | null;
+          address: string | null;
           created_at: string;
           updated_at: string;
         };

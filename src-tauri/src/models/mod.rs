@@ -1,4 +1,5 @@
 pub mod appointment;
+pub mod budget;
 pub mod business_hours;
 pub mod business_profile;
 pub mod cash_session;

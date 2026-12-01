@@ -122,6 +122,7 @@ pub async fn complete_appointment_with_sale(
     state: State<'_, AppState>,
     appointment_id: String,
     sale_id: String,
+    budget_item_id: Option<String>,
 ) -> AppResult<()> {
     let actor = state.require_user()?;
     let tracker = audit::Tracker::start(&state.db, &actor, "appointment.complete_with_sale", "appointments", Some(&appointment_id), &[]).await;
@@ -129,10 +130,14 @@ pub async fn complete_appointment_with_sale(
         AppDb::Sqlite(_) => {
             state
                 .db
-                .with_sqlite(move |conn| repo::complete_with_sale(conn, appointment_id, sale_id))
+                .with_sqlite(move |conn| {
+                    repo::complete_with_sale(conn, appointment_id, sale_id, budget_item_id)
+                })
                 .await
         }
-        AppDb::Postgres(pool) => repo::postgres::complete_with_sale(pool, appointment_id, sale_id).await,
+        AppDb::Postgres(pool) => {
+            repo::postgres::complete_with_sale(pool, appointment_id, sale_id, budget_item_id).await
+        }
     }?;
     tracker.finish("Completó cita con venta").await;
     Ok(result)

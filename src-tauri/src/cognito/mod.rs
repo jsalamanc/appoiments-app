@@ -84,6 +84,20 @@ struct AuthenticationResultResponse {
 struct InitiateAuthResponse {
     #[serde(rename = "AuthenticationResult")]
     authentication_result: Option<AuthenticationResultResponse>,
+    #[serde(rename = "ChallengeName")]
+    challenge_name: Option<String>,
+    #[serde(rename = "Session")]
+    session: Option<String>,
+}
+
+/// Lo que puede devolver `InitiateAuth`/`RespondToAuthChallenge`: o bien los
+/// tokens de siempre, o Cognito pidiendo el código TOTP de la app
+/// Authenticator (único challenge que esta app sabe resolver — cualquier
+/// otro, como `NEW_PASSWORD_REQUIRED`, sigue cayendo en el error genérico de
+/// "paso adicional no soportado").
+pub enum AuthOutcome {
+    Tokens(AuthTokens),
+    MfaRequired { session: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -501,49 +515,103 @@ impl CognitoClient {
         }
     }
 
-    async fn initiate_auth(&self, body: serde_json::Value) -> AppResult<AuthTokens> {
-        let response = self.call("InitiateAuth", &body).await?;
+    fn outcome_from_response(parsed: InitiateAuthResponse) -> AppResult<AuthOutcome> {
+        if let Some(result) = parsed.authentication_result {
+            return Ok(AuthOutcome::Tokens(AuthTokens {
+                id_token: result.id_token,
+                access_token: result.access_token,
+                refresh_token: result.refresh_token,
+            }));
+        }
+        match (parsed.challenge_name.as_deref(), parsed.session) {
+            (Some("SOFTWARE_TOKEN_MFA"), Some(session)) => Ok(AuthOutcome::MfaRequired { session }),
+            _ => Err(AppError::validation(
+                "Cognito pidió un paso adicional no soportado por esta app (ej. cambio de contraseña obligatorio)",
+            )),
+        }
+    }
+
+    async fn initiate_auth(&self, action: &str, body: serde_json::Value) -> AppResult<AuthOutcome> {
+        let response = self.call(action, &body).await?;
         let parsed: InitiateAuthResponse = response
             .json()
             .await
-            .map_err(|e| AppError::Internal(format!("Respuesta de InitiateAuth inválida: {e}")))?;
-        let result = parsed.authentication_result.ok_or_else(|| {
-            AppError::validation(
-                "Cognito pidió un paso adicional no soportado por esta app (ej. cambio de contraseña obligatorio)",
-            )
-        })?;
-        Ok(AuthTokens {
-            id_token: result.id_token,
-            access_token: result.access_token,
-            refresh_token: result.refresh_token,
-        })
+            .map_err(|e| AppError::Internal(format!("Respuesta de {action} inválida: {e}")))?;
+        Self::outcome_from_response(parsed)
+    }
+
+    /// Las dos únicas llamadas (`InitiateAuth` con `REFRESH_TOKEN_AUTH`, y el
+    /// propio `respond_to_software_token_mfa`) que nunca deberían terminar en
+    /// un segundo challenge: si pasara, es un caso que esta app no maneja.
+    fn require_tokens(outcome: AuthOutcome) -> AppResult<AuthTokens> {
+        match outcome {
+            AuthOutcome::Tokens(tokens) => Ok(tokens),
+            AuthOutcome::MfaRequired { .. } => Err(AppError::Internal(
+                "Cognito pidió un challenge inesperado en este paso".into(),
+            )),
+        }
     }
 
     pub async fn initiate_auth_user_password(
         &self,
         username: &str,
         password: &str,
-    ) -> AppResult<AuthTokens> {
-        self.initiate_auth(serde_json::json!({
-            "AuthFlow": "USER_PASSWORD_AUTH",
-            "ClientId": APP_CLIENT_ID,
-            "AuthParameters": {
-                "USERNAME": username,
-                "PASSWORD": password,
-            },
-        }))
+    ) -> AppResult<AuthOutcome> {
+        self.initiate_auth(
+            "InitiateAuth",
+            serde_json::json!({
+                "AuthFlow": "USER_PASSWORD_AUTH",
+                "ClientId": APP_CLIENT_ID,
+                "AuthParameters": {
+                    "USERNAME": username,
+                    "PASSWORD": password,
+                },
+            }),
+        )
         .await
     }
 
+    /// Responde el challenge `SOFTWARE_TOKEN_MFA` con el código de 6 dígitos
+    /// que el usuario lee de su app Authenticator. Un código incorrecto llega
+    /// como `CodeMismatchException` (mapeado por `map_cognito_error`), igual
+    /// que en `confirm_sign_up`.
+    pub async fn respond_to_software_token_mfa(
+        &self,
+        username: &str,
+        session: &str,
+        code: &str,
+    ) -> AppResult<AuthTokens> {
+        let outcome = self
+            .initiate_auth(
+                "RespondToAuthChallenge",
+                serde_json::json!({
+                    "ClientId": APP_CLIENT_ID,
+                    "ChallengeName": "SOFTWARE_TOKEN_MFA",
+                    "Session": session,
+                    "ChallengeResponses": {
+                        "USERNAME": username,
+                        "SOFTWARE_TOKEN_MFA_CODE": code,
+                    },
+                }),
+            )
+            .await?;
+        Self::require_tokens(outcome)
+    }
+
     pub async fn refresh(&self, refresh_token: &str) -> AppResult<AuthTokens> {
-        self.initiate_auth(serde_json::json!({
-            "AuthFlow": "REFRESH_TOKEN_AUTH",
-            "ClientId": APP_CLIENT_ID,
-            "AuthParameters": {
-                "REFRESH_TOKEN": refresh_token,
-            },
-        }))
-        .await
+        let outcome = self
+            .initiate_auth(
+                "InitiateAuth",
+                serde_json::json!({
+                    "AuthFlow": "REFRESH_TOKEN_AUTH",
+                    "ClientId": APP_CLIENT_ID,
+                    "AuthParameters": {
+                        "REFRESH_TOKEN": refresh_token,
+                    },
+                }),
+            )
+            .await?;
+        Self::require_tokens(outcome)
     }
 }
 
